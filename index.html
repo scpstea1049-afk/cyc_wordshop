@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>嘉義縣國小教職員差旅費計算與 Google Map 佐證系統</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ylgreen: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                        },
+                        ylblue: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            800: '#075985',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans TC', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* A4 列印樣式優化 */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            body {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                font-size: 10pt;
+            }
+            .print-container {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+            }
+            table, th, td {
+                border: 1px solid #000000 !important;
+                border-collapse: collapse !important;
+            }
+            .page-break {
+                page-break-after: always;
+            }
+        }
+
+        .print-only {
+            display: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen pb-12">
+    <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+
+        <!-- 頂部導覽與標題 (非列印區) -->
+        <header class="no-print mb-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 rounded-xl bg-ylgreen-600 text-white flex items-center justify-center text-2xl shadow-md">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">嘉義縣國小差旅費計算與 Google 地圖佐證系統</h1>
+                    <p class="text-sm text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800">全縣18鄉鎮市國小完整版</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">嘉義縣版 1201</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"><i class="fa-solid fa-route mr-1"></i>Google Map自動帶入</span>
+                        <span>汽車：單程公里×3×2 ｜ 機車：單程公里×2×2</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-end gap-2">
+            <div class="text-sm text-slate-700">
+                <span class="font-bold text-slate-900">雜費標準：</span>縣內雜費 半天 88元　全天 175元　縣外 350元
+            </div>
+            <div class="flex items-center gap-3">
+                <button @click="resetForm" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-2">
+                    <i class="fa-solid fa-rotate-left"></i> 清空重填
+                </button>
+                <button @click="downloadOfflinePage" class="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors flex items-center gap-2">
+                    <i class="fa-solid fa-download"></i> 下載離線版網頁
+                </button>
+                <button @click="triggerPrint" class="px-5 py-2.5 text-sm font-semibold text-white bg-ylblue-600 hover:bg-ylblue-700 rounded-lg shadow-sm transition-all flex items-center gap-2">
+                    <i class="fa-solid fa-print"></i> 列印報支單與佐證 (A4)
+                </button>
+            </div>
+            </div>
+        </header>
+
+        <!-- 主要操作區 (非列印區) -->
+        <div class="no-print grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- 左側：基本資訊與參數設定 -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <!-- 出差人基本資料卡片 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-school text-ylgreen-600"></i> 出發學校與報支人設定
+                    </h2>
+
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">嘉義縣出發學校 (含全縣18鄉鎮市國小)</label>
+                            <select v-model="applicant.school" @change="onSchoolChange" class="w-full rounded-lg border-slate-300 border p-2.5 text-sm focus:ring-2 focus:ring-ylgreen-600 focus:border-transparent font-medium">
+                                <optgroup v-for="(schools, township) in schoolOptions" :key="township" :label="township + ' (' + schools.length + '所)'">
+                                    <option v-for="school in schools" :key="school" :value="school">{{ school }}</option>
+                                </optgroup>
+                                <option value="custom">自訂其他學校 / 機關...</option>
+                            </select>
+                            <input v-if="applicant.school === 'custom'" v-model="applicant.customSchool" type="text" placeholder="請輸入學校全名" class="mt-2 w-full rounded-lg border-slate-300 border p-2 text-sm">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">服務單位/處室</label>
+                                <input v-model="applicant.department" type="text" placeholder="例：教務處" class="w-full rounded-lg border-slate-300 border p-2.5 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">職稱</label>
+                                <input v-model="applicant.title" type="text" placeholder="例：教師 / 主任" class="w-full rounded-lg border-slate-300 border p-2.5 text-sm">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">出差人姓名</label>
+                            <input v-model="applicant.name" type="text" placeholder="請輸入姓名" class="w-full rounded-lg border-slate-300 border p-2.5 text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 費率與 Google Map 工具卡片 -->
+                <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-100 space-y-3">
+                    <h3 class="text-sm font-bold text-blue-900 flex items-center gap-2">
+                        <i class="fa-solid fa-map-marked-alt text-blue-600"></i> Google Map 路線佐證說明
+                    </h3>
+                    <ul class="text-xs text-blue-800 space-y-2 leading-relaxed">
+                        <li class="flex items-start gap-1.5">
+                            <i class="fa-solid fa-circle-check text-blue-500 mt-0.5 text-[10px]"></i>
+                            <span><b>開啟路線規劃：</b>點擊行程中的「開啟 Google Map」按鈕，系統自動帶入出發國小與目的地。</span>
+                        </li>
+                        <li class="flex items-start gap-1.5">
+                            <i class="fa-solid fa-circle-check text-blue-500 mt-0.5 text-[10px]"></i>
+                            <span><b>填入單程公里：</b>將 Google 地圖查詢到的最短單程公里數填入欄位，系統自動按按鈕費率計算來回金額。</span>
+                        </li>
+                        <li class="flex items-start gap-1.5">
+                            <i class="fa-solid fa-circle-check text-blue-500 mt-0.5 text-[10px]"></i>
+                            <span><b>貼上佐證連結：</b>可複製地圖網址或截圖備註貼至「佐證連結」欄位，列印報支單即可作為主計憑證。</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- 費率計算公式與選擇 (按鈕點選) -->
+                <div class="bg-emerald-50 rounded-2xl p-5 border border-emerald-100">
+                    <h3 class="text-xs font-bold text-emerald-900 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-emerald-600"></i> 嘉義縣差旅費率設定 (按鈕切換)
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <!-- 汽車費率按鈕組 -->
+                        <div class="bg-white p-3 rounded-xl border border-emerald-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="font-bold text-emerald-900 flex items-center gap-1">🚗 汽車費率</span>
+                                <span class="text-[11px] text-slate-500">算式：km × ${{ rates.carRate }} × 2(來回)</span>
+                            </div>
+                            <div class="grid grid-cols-4 gap-1.5">
+                                <button @click="setCarRate(3)" :class="rates.carRate === 3 && !rates.isCustomCar ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    $3 / km
+                                </button>
+                                <button @click="setCarRate(5)" :class="rates.carRate === 5 && !rates.isCustomCar ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    $5 / km
+                                </button>
+                                <button @click="setCarRate(6)" :class="rates.carRate === 6 && !rates.isCustomCar ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    $6 / km
+                                </button>
+                                <button @click="enableCustomCarRate" :class="rates.isCustomCar ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    自訂
+                                </button>
+                            </div>
+                            <input v-if="rates.isCustomCar" v-model.number="rates.customCarRate" @input="rates.carRate = rates.customCarRate || 0; recalculateAllTrips()" type="number" min="0" step="0.5" placeholder="請輸入汽車每公里金額" class="mt-2 w-full text-xs p-1.5 border border-emerald-300 rounded-md font-semibold text-slate-800 focus:ring-1 focus:ring-emerald-500">
+                        </div>
+
+                        <!-- 機車費率按鈕組 -->
+                        <div class="bg-white p-3 rounded-xl border border-emerald-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="font-bold text-emerald-900 flex items-center gap-1">🛵 機車費率</span>
+                                <span class="text-[11px] text-slate-500">算式：km × ${{ rates.scooterRate }} × 2(來回)</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button @click="setScooterRate(2)" :class="rates.scooterRate === 2 && !rates.isCustomScooter ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    $2 / km
+                                </button>
+                                <button @click="setScooterRate(3)" :class="rates.scooterRate === 3 && !rates.isCustomScooter ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    $3 / km
+                                </button>
+                                <button @click="enableCustomScooterRate" :class="rates.isCustomScooter ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'" class="py-1.5 px-2 rounded-lg text-xs transition-all border border-emerald-200">
+                                    自訂
+                                </button>
+                            </div>
+                            <input v-if="rates.isCustomScooter" v-model.number="rates.customScooterRate" @input="rates.scooterRate = rates.customScooterRate || 0; recalculateAllTrips()" type="number" min="0" step="0.5" placeholder="請輸入機車每公里金額" class="mt-2 w-full text-xs p-1.5 border border-emerald-300 rounded-md font-semibold text-slate-800 focus:ring-1 focus:ring-emerald-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 統計摘要卡片 -->
+                <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-md">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">總報支金額</span>
+                        <button @click="copyExpenseText" class="text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 border border-slate-700 active:scale-95">
+                            <i class="fa-solid" :class="copied ? 'fa-check text-emerald-400' : 'fa-copy'"></i>
+                            <span>{{ copied ? '已複製金額！' : '複製金額' }}</span>
+                        </button>
+                    </div>
+                    <div class="text-3xl font-extrabold text-emerald-400 mb-2">
+                        NT$ {{ formatNumber(totalExpense) }}
+                    </div>
+                    <div class="text-xs text-slate-300 border-t border-slate-800 pt-3 mt-3 flex justify-between items-center">
+                        <span>大寫金額：</span>
+                        <span class="font-semibold text-amber-300">{{ totalExpenseInChinese }}</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 右側：行程明細與 Google 地圖試算區 -->
+            <div class="lg:col-span-8 space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <div>
+                            <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-list-check text-ylblue-600"></i> 出差行程與距離佐證列表
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-0.5">點擊地圖按鈕可開啟 Google Map 規劃並取得佐證里程</p>
+                        </div>
+                        <button @click="addTripRow" class="px-3 py-1.5 text-xs font-semibold text-ylgreen-700 bg-ylgreen-50 hover:bg-ylgreen-100 border border-ylgreen-200 rounded-lg transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> 新增行程
+                        </button>
+                    </div>
+
+                    <!-- 行程表單項目 -->
+                    <div class="space-y-6">
+                        <div v-for="(trip, index) in trips" :key="index" class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-all relative">
+                            
+                            <!-- 刪除按鈕 -->
+                            <button v-if="trips.length > 1" @click="removeTripRow(index)" class="absolute top-3 right-3 text-slate-400 hover:text-red-500 p-1 transition-colors" title="刪除此筆">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+
+                            <div class="text-xs font-bold text-slate-500 mb-3 flex items-center gap-2">
+                                <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-bold">{{ index + 1 }}</span>
+                                行程明細 {{ trip.date ? ' (' + formatDate(trip.date) + ')' : '' }}
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">出差日期</label>
+                                    <input v-model="trip.date" type="date" class="w-full rounded-md border-slate-300 border p-2 text-xs">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">研習名稱 / 出差事由</label>
+                                    <input v-model="trip.purpose" type="text" placeholder="例：嘉義縣國小數學精進教學研習" class="w-full rounded-md border-slate-300 border p-2 text-xs">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">出發點 (預設學校)</label>
+                                    <input v-model="trip.origin" type="text" class="w-full rounded-md border-slate-300 border p-2 text-xs bg-slate-100 font-medium" readonly>
+                                    <div v-if="getMapLocation(trip.origin) !== trip.origin" class="mt-1 text-[11px] text-emerald-600"><i class="fa-solid fa-location-dot"></i> 定位座標：{{ getMapLocation(trip.origin) }}</div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">研習地點 / 目的地</label>
+                                    <select v-model="trip.destinationPreset" @change="onDestinationChange(trip)" class="w-full rounded-md border-slate-300 border p-2 text-xs font-medium">
+                                        <option value="">請選擇常用研習地點...</option>
+                                        <option v-for="dest in commonDestinations" :key="dest.name" :value="dest.name">{{ dest.name }}</option>
+                                        <option value="custom">自訂研習地點...</option>
+                                    </select>
+                                    <input v-if="trip.destinationPreset === 'custom'" v-model="trip.destinationCustom" @input="scheduleAutoDistance(trip)" type="text" placeholder="輸入研習地點或地址（輸入後自動計算）" class="mt-1 w-full rounded-md border-slate-300 border p-1.5 text-xs">
+                                    <button v-if="trip.destinationPreset" type="button" @click="trip.kmManual = false; autoCalcDistance(trip)" class="mt-1 px-2 py-1 text-[11px] font-medium bg-blue-600 hover:bg-blue-700 text-white rounded"><i class="fa-solid fa-calculator"></i> 立即計算學校至此地點公里數</button>
+                                    <div v-if="trip.calcMsg" class="mt-1 text-[11px] leading-snug" :class="trip.calcStatus === 'ok' ? 'text-emerald-600' : (trip.calcStatus === 'loading' ? 'text-blue-600' : 'text-amber-600')">
+                                        <i class="fa-solid" :class="trip.calcStatus === 'ok' ? 'fa-circle-check' : (trip.calcStatus === 'loading' ? 'fa-spinner fa-spin' : 'fa-triangle-exclamation')"></i>
+                                        {{ trip.calcMsg }}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">交通方式 (直接點擊切換)</label>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" @click="trip.transType = 'car'; calculateTripMileage(trip)" :class="trip.transType === 'car' ? 'bg-emerald-600 text-white font-bold shadow-sm ring-2 ring-emerald-600 ring-offset-1' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'" class="flex-1 py-2 px-2 rounded-lg text-xs transition-all border flex items-center justify-center gap-1 whitespace-nowrap">
+                                            🚗 汽車
+                                        </button>
+                                        <button type="button" @click="trip.transType = 'scooter'; calculateTripMileage(trip)" :class="trip.transType === 'scooter' ? 'bg-emerald-600 text-white font-bold shadow-sm ring-2 ring-emerald-600 ring-offset-1' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'" class="flex-1 py-2 px-2 rounded-lg text-xs transition-all border flex items-center justify-center gap-1 whitespace-nowrap">
+                                            🛵 機車
+                                        </button>
+                                        <button type="button" @click="trip.transType = 'transit'; calculateTripMileage(trip)" :class="trip.transType === 'transit' ? 'bg-emerald-600 text-white font-bold shadow-sm ring-2 ring-emerald-600 ring-offset-1' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'" class="flex-1 py-2 px-2 rounded-lg text-xs transition-all border flex items-center justify-center gap-1 whitespace-nowrap">
+                                            🚆 大眾
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Google Map 工具按鈕區 -->
+                            <div class="mb-3 flex items-center gap-2 bg-blue-50/70 p-2.5 rounded-lg border border-blue-100 flex-wrap">
+                                <span class="text-xs font-bold text-blue-800 flex items-center gap-1">
+                                    <i class="fa-solid fa-map-location text-blue-600"></i> Google Map 工具：
+                                </span>
+                                <button @click="openGoogleMaps(trip)" class="px-2.5 py-1 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors flex items-center gap-1">
+                                    <i class="fa-solid fa-up-right-from-square text-[10px]"></i> 開啟 Google Map 規劃路線
+                                </button>
+                                <button @click="previewMapEmbed(trip)" class="px-2.5 py-1 text-xs font-medium bg-white hover:bg-slate-50 text-blue-700 border border-blue-200 rounded transition-colors flex items-center gap-1">
+                                    <i class="fa-solid fa-eye text-[10px]"></i> 預覽地圖選單
+                                </button>
+                                <span class="text-[11px] text-blue-600">（將地圖顯示公里數填入下方即可）</span>
+                            </div>
+
+                            <!-- 交通費詳細試算 -->
+                            <div class="bg-white p-3 rounded-lg border border-slate-200 mb-3 grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                                <template v-if="trip.transType === 'car' || trip.transType === 'scooter'">
+                                    <div>
+                                        <label class="block text-[11px] font-medium text-slate-500">Google地圖單程 (km)</label>
+                                        <input v-model.number="trip.singleKm" @input="trip.kmManual = true; calculateTripMileage(trip)" type="number" min="0" step="0.1" class="w-full rounded border-slate-300 border p-1.5 text-xs font-bold text-slate-800">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-medium text-slate-500">計算公式</label>
+                                        <div class="text-xs text-slate-700 font-mono py-1 font-semibold">
+                                            <span v-if="trip.transType === 'car'">{{ trip.singleKm || 0 }} km × ${{ rates.carRate }} × 2</span>
+                                            <span v-else>{{ trip.singleKm || 0 }} km × ${{ rates.scooterRate }} × 2</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-medium text-slate-500">來回交通費合計</label>
+                                        <div class="text-xs font-extrabold text-emerald-600 py-1">
+                                            ${{ formatNumber(trip.transCost) }} 元
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <template v-else>
+                                    <div class="md:col-span-3">
+                                        <label class="block text-[11px] font-medium text-slate-500">大眾運輸票價總額 (高鐵/台鐵/客運)</label>
+                                        <input v-model.number="trip.transCost" type="number" min="0" placeholder="依檢附票根金額填寫" class="w-full rounded border-slate-300 border p-1.5 text-xs font-bold text-slate-800">
+                                    </div>
+                                </template>
+
+                                <div>
+                                    <label class="block text-[11px] font-medium text-slate-500">檢附單據張數</label>
+                                    <input v-model.number="trip.receiptCount" type="number" min="0" class="w-full rounded border-slate-300 border p-1.5 text-xs">
+                                </div>
+                            </div>
+
+                            <!-- 佐證網址與說明 -->
+                            <div class="mb-3">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Google Maps 佐證連結 / 測距備註 (供主計核銷對照)</label>
+                                <input v-model="trip.mapProofUrl" @input="trip.mapProofAuto = false" type="text" placeholder="例：https://maps.app.goo.gl/... 或註記：經 Google Map 導航單程 12.8 公里" class="w-full rounded border-slate-300 border p-1.5 text-xs text-slate-700">
+                            </div>
+
+                            <!-- 膳雜費與住宿費區 -->
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">膳雜費</label>
+                                    <select v-model="trip.miscType" @change="onMiscTypeChange(trip)" class="w-full rounded border-slate-300 border p-1.5 text-xs">
+                                        <option value="400">全日膳雜費 ($400)</option>
+                                        <option value="200">半日膳雜費 ($200)</option>
+                                        <option value="0">無膳雜費 ($0)</option>
+                                        <option value="custom">自訂金額...</option>
+                                    </select>
+                                    <input v-if="trip.miscType === 'custom'" v-model.number="trip.miscCost" type="number" class="mt-1 w-full rounded border-slate-300 border p-1 text-xs" placeholder="金額">
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">住宿費 (檢附發票/收據)</label>
+                                    <input v-model.number="trip.lodgingCost" type="number" min="0" placeholder="0" class="w-full rounded border-slate-300 border p-1.5 text-xs">
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">本筆行程小計</label>
+                                    <div class="p-1.5 bg-slate-100 rounded font-bold text-slate-800 text-right">
+                                        ${{ formatNumber(getTripSubtotal(trip)) }}
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- 報告表整體備註 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">出差報告總備註說明 (選填)</label>
+                    <textarea v-model="applicant.remarks" rows="2" placeholder="例：附 Google Maps 公里數佐證截圖；研習提供午餐已扣除膳費..." class="w-full rounded-lg border-slate-300 border p-2.5 text-xs"></textarea>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Google Maps 內嵌彈出預覽視窗 modal (非列印) -->
+        <div v-if="showMapModal" class="no-print fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl relative">
+                <button @click="showMapModal = false" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <h3 class="text-base font-bold text-slate-900 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-map-location-dot text-blue-600"></i> Google Map 路線地圖輔助
+                </h3>
+                <p class="text-xs text-slate-500 mb-4">
+                    出發地點：<span class="font-bold text-slate-800">{{ activeTripModal.origin }}</span> ➔ 
+                    目的地：<span class="font-bold text-slate-800">{{ getDestinationName(activeTripModal) }}</span>
+                </p>
+
+                <div class="bg-slate-100 rounded-xl p-4 mb-4 text-center">
+                    <p class="text-xs text-slate-600 mb-3">點選下方按鈕直接在新分頁開啟 Google 地圖進行精確路線規劃：</p>
+                    <a :href="getGoogleMapsUrl(activeTripModal)" target="_blank" class="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-lg shadow-sm">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> 前往 Google Map 查詢精確公里數
+                    </a>
+                </div>
+
+                <div class="border-t pt-4 flex justify-between items-center">
+                    <div class="text-xs text-slate-500">
+                        查得單程公里數後，請填入「Google地圖單程 (km)」欄位。
+                    </div>
+                    <button @click="showMapModal = false" class="px-4 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg">
+                        完成回到表單
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 列印專用區域 (A4報支報告表) ================= -->
+        <div class="print-only print-container bg-white text-black p-4 max-w-4xl mx-auto">
+            
+            <!-- 表頭 -->
+            <div class="text-center mb-3">
+                <h1 class="text-xl font-bold tracking-wide">{{ getSchoolDisplayName() }}</h1>
+                <h2 class="text-lg font-bold underline decoration-2 underline-offset-4 mt-0.5">公務出差旅費報告表 (含 Google Map 路線佐證)</h2>
+            </div>
+
+            <!-- 出差人基本資訊列 -->
+            <table class="w-full border-collapse border border-black text-xs mb-3">
+                <tr>
+                    <td class="bg-slate-100 p-1.5 font-bold w-1/6 text-center border border-black">出差人姓名</td>
+                    <td class="p-1.5 w-2/6 border border-black">{{ applicant.name || '________' }}</td>
+                    <td class="bg-slate-100 p-1.5 font-bold w-1/6 text-center border border-black">職稱 / 單位</td>
+                    <td class="p-1.5 w-2/6 border border-black">{{ applicant.title }} {{ applicant.department }}</td>
+                </tr>
+            </table>
+
+            <!-- 明細表格 -->
+            <table class="w-full border-collapse border border-black text-xs text-center mb-3">
+                <thead>
+                    <tr class="bg-slate-100">
+                        <th class="border border-black p-1.5 w-20">日期</th>
+                        <th class="border border-black p-1.5">出差事由 / 研習地點</th>
+                        <th class="border border-black p-1.5 w-32">起訖地點</th>
+                        <th class="border border-black p-1.5 w-32">交通工具 / Google Map佐證算式</th>
+                        <th class="border border-black p-1.5 w-14">交通費</th>
+                        <th class="border border-black p-1.5 w-14">膳雜費</th>
+                        <th class="border border-black p-1.5 w-14">住宿費</th>
+                        <th class="border border-black p-1.5 w-16">小計</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(trip, i) in trips" :key="i">
+                        <td class="border border-black p-1.5">{{ formatDate(trip.date) }}</td>
+                        <td class="border border-black p-1.5 text-left">
+                            <div class="font-bold">{{ trip.purpose || '出差研習' }}</div>
+                            <div class="text-[10px] text-slate-700">至 {{ getDestinationName(trip) }}</div>
+                            <div v-if="trip.mapProofUrl" class="text-[9px] text-slate-500 truncate max-w-[180px]">
+                                佐證: {{ trip.mapProofUrl }}
+                            </div>
+                        </td>
+                        <td class="border border-black p-1.5 text-[11px]">
+                            {{ trip.origin }}<br>⇄<br>{{ getDestinationName(trip) }}
+                        </td>
+                        <td class="border border-black p-1.5 text-[10px]">
+                            <span v-if="trip.transType === 'car'">🚗汽車<br>({{ trip.singleKm }}km×${{ rates.carRate }}×2)</span>
+                            <span v-else-if="trip.transType === 'scooter'">🛵機車<br>({{ trip.singleKm }}km×${{ rates.scooterRate }}×2)</span>
+                            <span v-else>🚆大眾運輸</span>
+                            <div class="text-[9px] text-slate-600 mt-0.5">[GoogleMap檢附]</div>
+                        </td>
+                        <td class="border border-black p-1.5 text-right">${{ formatNumber(trip.transCost) }}</td>
+                        <td class="border border-black p-1.5 text-right">${{ formatNumber(trip.miscCost) }}</td>
+                        <td class="border border-black p-1.5 text-right">${{ formatNumber(trip.lodgingCost) }}</td>
+                        <td class="border border-black p-1.5 text-right font-bold">${{ formatNumber(getTripSubtotal(trip)) }}</td>
+                    </tr>
+
+                    <!-- 補足空行保持表格整齊 -->
+                    <tr v-for="n in Math.max(0, 3 - trips.length)" :key="'empty-'+n">
+                        <td class="border border-black p-3">&nbsp;</td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                        <td class="border border-black p-3"></td>
+                    </tr>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="border border-black p-1.5 font-bold text-right">合計金額：</td>
+                        <td class="border border-black p-1.5 text-right font-bold">${{ formatNumber(totalTransport) }}</td>
+                        <td class="border border-black p-1.5 text-right font-bold">${{ formatNumber(totalMisc) }}</td>
+                        <td class="border border-black p-1.5 text-right font-bold">${{ formatNumber(totalLodging) }}</td>
+                        <td class="border border-black p-1.5 text-right font-bold">${{ formatNumber(totalExpense) }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="8" class="border border-black p-2 text-left">
+                            <span class="font-bold">報支總金額（大寫）：</span>
+                            <span class="font-bold text-sm tracking-wider ml-2">{{ totalExpenseInChinese }}</span>
+                            <span class="float-right text-[11px]">(檢附憑證及地圖佐證共 {{ totalReceipts }} 張)</span>
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <!-- 備註說明 (如有) -->
+            <div v-if="applicant.remarks" class="border border-black p-2 text-xs mb-3">
+                <span class="font-bold">說明/備註：</span>{{ applicant.remarks }}
+            </div>
+
+            <!-- 簽核蓋章欄 -->
+            <div class="mt-4 border border-black">
+                <div class="bg-slate-100 border-b border-black text-center text-xs font-bold py-1">
+                    簽 核 與 審 核 蓋 章 欄
+                </div>
+                <div class="grid grid-cols-4 text-xs text-center min-h-[85px]">
+                    <div class="border-r border-black p-1 flex flex-col justify-between">
+                        <span class="font-bold">出差人</span>
+                        <div class="text-slate-400 py-3">(簽章)</div>
+                        <span class="text-[10px]">填表日：{{ currentFormattedDate }}</span>
+                    </div>
+                    <div class="border-r border-black p-1 flex flex-col justify-between">
+                        <span class="font-bold">單位主管</span>
+                        <div class="text-slate-400 py-3">(簽章)</div>
+                        <span></span>
+                    </div>
+                    <div class="border-r border-black p-1 flex flex-col justify-between">
+                        <span class="font-bold">主計人員</span>
+                        <div class="text-slate-400 py-3">(簽章)</div>
+                        <span></span>
+                    </div>
+                    <div class="p-1 flex flex-col justify-between">
+                        <span class="font-bold">機關首長 / 授權人</span>
+                        <div class="text-slate-400 py-3">(簽章)</div>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-2 text-[10px] text-black">
+                雜費標準：縣內雜費 半天 88元　全天 175元　縣外 350元
+            </div>
+
+            <!-- 頁尾宣告 -->
+            <div class="mt-2 text-[9px] text-slate-500 text-right">
+                嘉義縣國民小學差旅費管理系統產製 ｜ 計算標準：汽車單程×{{ rates.carRate }}×2 / 機車單程×{{ rates.scooterRate }}×2 (含 Google Maps 距離測量佐證)
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Vue 3 App Logic -->
+    <script>
+        const { createApp, ref, computed } = Vue;
+
+        createApp({
+            setup() {
+                // 嘉義縣全縣 18 鄉鎮市所有國民小學清單
+                const schoolOptions = {
+                    '太保市': [
+                        '嘉義縣太保市太保國民小學',
+                        '嘉義縣太保市安東國民小學',
+                        '嘉義縣太保市南新國民小學',
+                        '嘉義縣太保市新埤國民小學'
+                    ],
+                    '朴子市': [
+                        '嘉義縣朴子市朴子國民小學',
+                        '嘉義縣朴子市大同國民小學',
+                        '嘉義縣朴子市雙溪國民小學',
+                        '嘉義縣朴子市竹村國民小學',
+                        '嘉義縣朴子市松梅國民小學',
+                        '嘉義縣朴子市大鄉國民小學',
+                        '嘉義縣朴子市祥和國民小學'
+                    ],
+                    '布袋鎮': [
+                        '嘉義縣布袋鎮布袋國民小學',
+                        '嘉義縣布袋鎮景山國民小學',
+                        '嘉義縣布袋鎮永安國民小學',
+                        '嘉義縣布袋鎮過溝國民小學',
+                        '嘉義縣布袋鎮貴林國民小學',
+                        '嘉義縣布袋鎮新塭國民小學',
+                        '嘉義縣布袋鎮新岑國民小學',
+                        '嘉義縣布袋鎮好美國民小學',
+                        '嘉義縣布袋鎮布新國民小學'
+                    ],
+                    '大林鎮': [
+                        '嘉義縣大林鎮大林國民小學',
+                        '嘉義縣大林鎮三和國民小學',
+                        '嘉義縣大林鎮中林國民小學',
+                        '嘉義縣大林鎮社團國民小學',
+                        '嘉義縣大林鎮平林國民小學',
+                        '嘉義縣大林鎮排路華德福實驗小學'
+                    ],
+                    '民雄鄉': [
+                        '嘉義縣民雄鄉民雄國民小學',
+                        '嘉義縣民雄鄉東榮國民小學',
+                        '嘉義縣民雄鄉三興國民小學',
+                        '嘉義縣民雄鄉菁埔國民小學',
+                        '嘉義縣民雄鄉興中國民小學',
+                        '嘉義縣民雄鄉秀林國民小學',
+                        '嘉義縣民雄鄉松山國民小學',
+                        '嘉義縣民雄鄉大崎國民小學',
+                        '嘉義縣民雄鄉福樂國民小學'
+                    ],
+                    '溪口鄉': [
+                        '嘉義縣溪口鄉溪口國民小學',
+                        '嘉義縣溪口鄉美林國民小學',
+                        '嘉義縣溪口鄉柴林國民小學',
+                        '嘉義縣溪口鄉柳溝國民小學'
+                    ],
+                    '新港鄉': [
+                        '嘉義縣新港鄉新港國民小學',
+                        '嘉義縣新港鄉文昌國民小學',
+                        '嘉義縣新港鄉月眉國民小學',
+                        '嘉義縣新港鄉古民國民小學',
+                        '嘉義縣新港鄉復興國民小學',
+                        '嘉義縣新港鄉安和國民小學'
+                    ],
+                    '六腳鄉': [
+                        '嘉義縣六腳鄉六腳國民小學',
+                        '嘉義縣六腳鄉蒜頭國民小學',
+                        '嘉義縣六腳鄉六美國民小學',
+                        '嘉義縣六腳鄉灣內國民小學',
+                        '嘉義縣六腳鄉更寮國民小學',
+                        '嘉義縣六腳鄉北美國民小學'
+                    ],
+                    '東石鄉': [
+                        '嘉義縣東石鄉東石國民小學',
+                        '嘉義縣東石鄉塭港國民小學',
+                        '嘉義縣東石鄉三江國民小學',
+                        '嘉義縣東石鄉龍港國民小學',
+                        '嘉義縣東石鄉下楫國民小學',
+                        '嘉義縣東石鄉港墘國民小學',
+                        '嘉義縣東石鄉龍崗國民小學',
+                        '嘉義縣東石鄉網寮國民小學'
+                    ],
+                    '義竹鄉': [
+                        '嘉義縣義竹鄉義竹國民小學',
+                        '嘉義縣義竹鄉光榮國民小學',
+                        '嘉義縣義竹鄉過路國民小學',
+                        '嘉義縣義竹鄉和順國民小學',
+                        '嘉義縣義竹鄉南興國民小學'
+                    ],
+                    '鹿草鄉': [
+                        '嘉義縣鹿草鄉鹿草國民小學',
+                        '嘉義縣鹿草鄉重寮國民小學',
+                        '嘉義縣鹿草鄉下潭國民小學',
+                        '嘉義縣鹿草鄉竹園國民小學',
+                        '嘉義縣鹿草鄉後塘國民小學'
+                    ],
+                    '水上鄉': [
+                        '嘉義縣水上鄉水上國民小學',
+                        '嘉義縣水上鄉大崙國民小學',
+                        '嘉義縣水上鄉柳林國民小學',
+                        '嘉義縣水上鄉忠和國民小學',
+                        '嘉義縣水上鄉義興國民小學',
+                        '嘉義縣水上鄉成功國民小學',
+                        '嘉義縣水上鄉北回國民小學',
+                        '嘉義縣水上鄉南靖國民小學'
+                    ],
+                    '中埔鄉': [
+                        '嘉義縣中埔鄉中埔國民小學',
+                        '嘉義縣中埔鄉大有國民小學',
+                        '嘉義縣中埔鄉中山國民小學',
+                        '嘉義縣中埔鄉頂六國民小學',
+                        '嘉義縣中埔鄉和睦國民小學',
+                        '嘉義縣中埔鄉和興國民小學',
+                        '嘉義縣中埔鄉同仁國民小學',
+                        '嘉義縣中埔鄉沄水國民小學',
+                        '嘉義縣中埔鄉社口國民小學'
+                    ],
+                    '竹崎鄉': [
+                        '嘉義縣竹崎鄉竹崎國民小學',
+                        '嘉義縣竹崎鄉龍山國民小學',
+                        '嘉義縣竹崎鄉鹿滿國民小學',
+                        '嘉義縣竹崎鄉內埔國民小學',
+                        '嘉義縣竹崎鄉圓崇國民小學',
+                        '嘉義縣竹崎鄉桃源國民小學',
+                        '嘉義縣竹崎鄉中和國民小學',
+                        '嘉義縣竹崎鄉中興國民小學',
+                        '嘉義縣竹崎鄉光華國民小學',
+                        '嘉義縣竹崎鄉義仁國民小學',
+                        '嘉義縣竹崎鄉沙坑國民小學'
+                    ],
+                    '梅山鄉': [
+                        '嘉義縣梅山鄉梅山國民小學',
+                        '嘉義縣梅山鄉梅圳國民小學',
+                        '嘉義縣梅山鄉太平國民小學',
+                        '嘉義縣梅山鄉太興國民小學',
+                        '嘉義縣梅山鄉瑞里國民小學',
+                        '嘉義縣梅山鄉大南國民小學',
+                        '嘉義縣梅山鄉瑞峰國民小學',
+                        '嘉義縣梅山鄉仁和國民小學',
+                        '嘉義縣梅山鄉梅北國民小學'
+                    ],
+                    '番路鄉': [
+                        '嘉義縣番路鄉民和國民小學',
+                        '嘉義縣番路鄉內甕國民小學',
+                        '嘉義縣番路鄉黎明國民小學',
+                        '嘉義縣番路鄉隙頂國民小學'
+                    ],
+                    '大埔鄉': [
+                        '嘉義縣立大埔國民中小學國小部'
+                    ],
+                    '阿里山鄉': [
+                        '嘉義縣阿里山鄉達邦國民小學',
+                        '嘉義縣阿里山鄉十字國民小學',
+                        '嘉義縣阿里山鄉來吉國民小學',
+                        '嘉義縣阿里山鄉山美國民小學',
+                        '嘉義縣阿里山鄉新美國民小學',
+                        '嘉義縣阿里山鄉香林國民小學',
+                        '嘉義縣阿里山鄉茶山國民小學'
+                    ]
+                };
+
+                // Google Map 專用地址對照表：學校名稱在 Google 地圖查不到時，改用實際地址搜尋
+                const schoolAddresses = {
+                    // 學校名稱在地圖查不到時，可在此補『校名: "緯度,經度"』
+                };
+
+                const getMapLocation = (name) => {
+                    if (name === getSchoolDisplayName() && (applicant.value.originAddress || '').trim()) {
+                        return applicant.value.originAddress.trim();
+                    }
+                    return schoolAddresses[name] || name;
+                };
+
+                // 常用研習地點預設 (附估算單程參考公里數)
+                // query：用於自動測距的搜尋字串；defaultKm：自動測距失敗時的備用估值
+                const commonDestinations = [
+                    { name: '嘉義縣政府 / 教育處 (太保市)', query: '嘉義縣政府 太保市', defaultKm: 0 },
+                    { name: '國立嘉義大學 蘭潭校區 (嘉義市)', query: '國立嘉義大學蘭潭校區', defaultKm: 0 },
+                    { name: '國立嘉義大學 民雄校區 (民雄鄉)', query: '國立嘉義大學民雄校區', defaultKm: 0 },
+                    { name: '國立嘉義大學 新民校區 (嘉義市)', query: '國立嘉義大學新民校區', defaultKm: 0 }
+                ];
+
+                // 出差報支人基本資料
+                const applicant = ref({
+                    school: '嘉義縣太保市太保國民小學',
+                    customSchool: '',
+                    originAddress: '',
+                    department: '教務處',
+                    title: '教師',
+                    name: '',
+                    remarks: ''
+                });
+
+                // 可切換之費率設定 (預設 汽車 $3/km, 機車 $2/km)
+                const rates = ref({
+                    carRate: 3,
+                    customCarRate: 3,
+                    isCustomCar: false,
+                    scooterRate: 2,
+                    customScooterRate: 2,
+                    isCustomScooter: false
+                });
+
+                const setCarRate = (val) => {
+                    rates.value.isCustomCar = false;
+                    rates.value.carRate = val;
+                    recalculateAllTrips();
+                };
+
+                const enableCustomCarRate = () => {
+                    rates.value.isCustomCar = true;
+                    rates.value.carRate = rates.value.customCarRate || 3;
+                    recalculateAllTrips();
+                };
+
+                const setScooterRate = (val) => {
+                    rates.value.isCustomScooter = false;
+                    rates.value.scooterRate = val;
+                    recalculateAllTrips();
+                };
+
+                const enableCustomScooterRate = () => {
+                    rates.value.isCustomScooter = true;
+                    rates.value.scooterRate = rates.value.customScooterRate || 2;
+                    recalculateAllTrips();
+                };
+
+                // 複製總金額狀態與精簡複製功能
+                const copied = ref(false);
+                const copyExpenseText = () => {
+                    let tripDetails = trips.value.map((t, idx) => {
+                        let transDesc = '';
+                        if (t.transType === 'car') {
+                            transDesc = `${t.singleKm || 0}km × $${rates.value.carRate} × 2 = $${t.transCost} (汽車)`;
+                        } else if (t.transType === 'scooter') {
+                            transDesc = `${t.singleKm || 0}km × $${rates.value.scooterRate} × 2 = $${t.transCost} (機車)`;
+                        } else {
+                            transDesc = `大眾運輸 $${t.transCost}`;
+                        }
+
+                        return `[行程${idx + 1}] ${formatDate(t.date)} ${t.origin}➔${getDestinationName(t)} | 車資: ${transDesc}`;
+                    }).join('\n');
+
+                    const textToCopy = trips.value.length > 1
+                        ? `${tripDetails}\n車資合計：$${formatNumber(totalTransport.value)}`
+                        : tripDetails;
+
+                    const textarea = document.createElement('textarea');
+                    textarea.value = textToCopy;
+                    textarea.style.position = 'fixed';
+                    textarea.style.opacity = '0';
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    try {
+                        document.execCommand('copy');
+                        copied.value = true;
+                        setTimeout(() => { copied.value = false; }, 2000);
+                    } catch (err) {
+                        console.error('複製失敗', err);
+                    } finally {
+                        document.body.removeChild(textarea);
+                    }
+                };
+
+                // 行程陣列
+                const trips = ref([
+                    {
+                        date: new Date().toISOString().split('T')[0],
+                        purpose: '',
+                        origin: '嘉義縣太保市太保國民小學',
+                        destinationPreset: '',
+                        destinationCustom: '',
+                        transType: 'car',
+                        singleKm: 15,
+                        transCost: 90, // 15 * 3 * 2
+                        mapProofUrl: '',
+                        miscType: '400',
+                        miscCost: 400,
+                        lodgingCost: 0,
+                        receiptCount: 0
+                    }
+                ]);
+
+                // Map modal 控制
+                const showMapModal = ref(false);
+                const activeTripModal = ref({});
+
+                // 學校改變時更新行程起點
+                const onOriginAddressInput = () => {
+                    trips.value.forEach(trip => { trip.kmManual = false; scheduleAutoDistance(trip); });
+                };
+
+                const onSchoolChange = () => {
+                    const schoolName = getSchoolDisplayName();
+                    applicant.value.originAddress = schoolAddresses[schoolName] || '';
+                    trips.value.forEach(trip => {
+                        trip.origin = schoolName;
+                        if (trip.mapProofAuto && trip.destinationPreset) trip.mapProofUrl = getGoogleMapsUrl(trip);
+                        trip.kmManual = false;
+                        scheduleAutoDistance(trip);
+                    });
+                };
+
+                // ===== 研習地點輸入後自動測距並計算公式 =====
+                // 以 OpenStreetMap(Nominatim) 定位 + OSRM 汽車路線取得單程公里數，
+                // 結果僅供概算，最終請以 Google Map 實查為準，並貼上佐證連結。
+                const geoCache = {};
+
+                // 由使用者輸入產生多組搜尋寫法（全名 → 簡稱 → 去門牌 → 去村里），依序嘗試
+                const buildQueries = (raw) => {
+                    const text = (raw || '').trim();
+                    const list = [{ q: text, approx: false }];
+                    const push = (q, approx) => { q = q.trim(); if (q && !list.some(x => x.q === q)) list.push({ q, approx }); };
+
+                    // 學校：嘉義縣太保市太保國民小學 → 太保國小 太保市
+                    const sm = text.match(/(?:嘉義縣)?(?:立)?([\u4e00-\u9fa5]{2}[鄉鎮市])?([\u4e00-\u9fa5]{1,6}?)國民(?:中)?小學/);
+                    if (sm) {
+                        push(`${sm[2]}國小 ${sm[1] || ''}`, false);
+                        push(`${sm[2]}國小`, false);
+                    }
+                    push(text.replace(/^[\u4e00-\u9fa5]{2}縣/, ''), false);
+                    if (/臺|台/.test(text)) push(text.includes('臺') ? text.replace(/臺/g, '台') : text.replace(/台/g, '臺'), false);
+                    // 地址：去掉村里、門牌號，逐步放寬（視為概略位置）
+                    const noVillage = text.replace(/[^\s\d鄉鎮市區縣]{1,3}[村里]/, '');
+                    push(noVillage, true);
+                    const noNumber = text.replace(/\d+(之\d+)?號.*$/, '');
+                    push(noNumber, true);
+                    push(noNumber.replace(/[^\s\d鄉鎮市區縣]{1,3}[村里]/, ''), true);
+                    // 最後手段：只定位到鄉鎮中心（誤差大，會明確警示）
+                    const tm = text.match(/([\u4e00-\u9fa5]{2}縣)([\u4e00-\u9fa5]{2,3}[鄉鎮市])/);
+                    if (tm && tm[1]) list.push({ q: tm[1] + tm[2], approx: true, town: true });
+                    return list;
+                };
+
+                const geoPhoton = async (q) => {
+                    const url = 'https://photon.komoot.io/api/?limit=1&bbox=119.3,21.8,122.1,25.4&q=' + encodeURIComponent(q);
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('photon ' + res.status);
+                    const d = await res.json();
+                    const f = d.features && d.features[0];
+                    if (!f) return null;
+                    const p = f.properties || {};
+                    return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], label: [p.name, p.county || p.city || p.district].filter(Boolean).join(' ') };
+                };
+
+                const geoNominatim = async (q) => {
+                    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&accept-language=zh-TW&q=' + encodeURIComponent(q);
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('nominatim ' + res.status);
+                    const d = await res.json();
+                    if (!d.length) return null;
+                    return { lat: d[0].lat, lon: d[0].lon, label: (d[0].display_name || '').split(',').slice(0, 2).join(' ') };
+                };
+
+                const geocode = async (text) => {
+                    const key = (text || '').trim();
+                    if (!key) return null;
+                    if (geoCache[key]) return geoCache[key];
+                    const cm = key.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+                    if (cm) return { lat: cm[1], lon: cm[2], label: '指定座標', approx: false, town: false };
+                    let lastErr = null, anyOk = false;
+                    for (const cand of buildQueries(key)) {
+                        for (const fn of [geoPhoton, geoNominatim]) {
+                            try {
+                                const r = await fn(cand.q);
+                                anyOk = true;
+                                if (r) {
+                                    const pt = { ...r, approx: cand.approx, town: !!cand.town };
+                                    geoCache[key] = pt;
+                                    return pt;
+                                }
+                            } catch (e) { lastErr = e; }
+                        }
+                    }
+                    if (!anyOk && lastErr) throw lastErr;
+                    return null;
+                };
+
+                const timers = new WeakMap();
+                const scheduleAutoDistance = (trip) => {
+                    clearTimeout(timers.get(trip));
+                    if (trip.destinationPreset === 'custom' && !(trip.destinationCustom || '').trim()) {
+                        trip.calcMsg = '';
+                        return;
+                    }
+                    timers.set(trip, setTimeout(() => autoCalcDistance(trip), 900));
+                };
+
+                const autoCalcDistance = async (trip) => {
+                    if (trip.transType === 'transit' || trip.kmManual) return;
+                    const destText = trip.destinationPreset === 'custom'
+                        ? (trip.destinationCustom || '').trim()
+                        : ((commonDestinations.find(d => d.name === trip.destinationPreset) || {}).query || '');
+                    if (!destText) return;
+
+                    const seq = (trip.calcSeq = (trip.calcSeq || 0) + 1);
+                    trip.calcStatus = 'loading';
+                    trip.calcMsg = '自動測距中…';
+                    let stage = '定位';
+                    try {
+                        const from = await geocode(getMapLocation(trip.origin || getSchoolDisplayName()));
+                        const to = await geocode(destText);
+                        if (seq !== trip.calcSeq) return;
+                        if (!from || !to) {
+                            trip.calcStatus = 'warn';
+                            trip.calcMsg = (!from ? '查無出發學校定位' : '查無此研習地點') + '，請改輸入含縣市鄉鎮的完整地址或場地名稱（如「台中市北區學士路140號」），或手動填入公里數。';
+                            return;
+                        }
+                        stage = '路線';
+                        const coords = `${from.lon},${from.lat};${to.lon},${to.lat}`;
+                        const routers = [
+                            `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=false`,
+                            `https://router.project-osrm.org/route/v1/driving/${coords}?overview=false`
+                        ];
+                        let j = null, routeErr = null;
+                        for (const u of routers) {
+                            try {
+                                const r = await fetch(u);
+                                if (!r.ok) throw new Error('HTTP ' + r.status);
+                                const d = await r.json();
+                                if (d.routes && d.routes.length) { j = d; break; }
+                                routeErr = new Error(d.code || 'no route');
+                            } catch (e) { routeErr = e; }
+                        }
+                        if (seq !== trip.calcSeq) return;
+                        if (!j) throw routeErr || new Error('no route');
+                        const km = Math.round(j.routes[0].distance / 100) / 10;
+                        trip.singleKm = km;
+                        calculateTripMileage(trip);
+                        if (!trip.mapProofUrl || trip.mapProofAuto) { trip.mapProofUrl = getGoogleMapsUrl(trip); trip.mapProofAuto = true; }
+                        const rate = trip.transType === 'scooter' ? rates.value.scooterRate : rates.value.carRate;
+                        trip.calcStatus = 'ok';
+                        const approxNote = (from.town || to.town) ? '【僅定位到鄉鎮中心，誤差大，務必以 Google Map 公里數覆核並手動修正】' : ((from.approx || to.approx) ? '【地點為概略定位，誤差可能較大】' : '');
+                        trip.calcMsg = `已自動計算：${km} km × $${rate} × 2 = $${trip.transCost}（${from.label || '出發地'} → ${to.label || '目的地'}；概算，請以 Google Map 為準）${approxNote}`;
+                    } catch (e) {
+                        if (seq !== trip.calcSeq) return;
+                        trip.calcStatus = 'warn';
+                        trip.calcMsg = `自動測距失敗：${stage}服務無法連線或回應異常（${(e && e.message) || '未知錯誤'}），請稍後按「立即計算」重試，或手動填入公里數。`;
+                        console.error('自動測距失敗', stage, e);
+                    }
+                };
+
+                const getSchoolDisplayName = () => {
+                    if (applicant.value.school === 'custom') {
+                        return applicant.value.customSchool || '嘉義縣國民小學';
+                    }
+                    return applicant.value.school;
+                };
+
+                const onDestinationChange = (trip) => {
+                    trip.kmManual = false;
+                    trip.calcMsg = '';
+                    if (trip.destinationPreset && trip.destinationPreset !== 'custom') {
+                        const found = commonDestinations.find(d => d.name === trip.destinationPreset);
+                        if (found) {
+                            trip.singleKm = found.defaultKm; // 先放估值，自動測距成功後會覆蓋
+                            calculateTripMileage(trip);
+                        }
+                    }
+                    scheduleAutoDistance(trip);
+                };
+
+                // 公式計算：依設定費率（汽車：單程×carRate×2，機車：單程×scooterRate×2）
+                const calculateTripMileage = (trip) => {
+                    const km = parseFloat(trip.singleKm) || 0;
+                    if (trip.transType === 'car') {
+                        trip.transCost = Math.round(km * rates.value.carRate * 2);
+                    } else if (trip.transType === 'scooter') {
+                        trip.transCost = Math.round(km * rates.value.scooterRate * 2);
+                    }
+                };
+
+                // 當費率設定變更時，重新計算所有行程費用
+                const recalculateAllTrips = () => {
+                    trips.value.forEach(trip => {
+                        calculateTripMileage(trip);
+                    });
+                };
+
+                const onMiscTypeChange = (trip) => {
+                    if (trip.miscType === '400') trip.miscCost = 400;
+                    else if (trip.miscType === '200') trip.miscCost = 200;
+                    else if (trip.miscType === '0') trip.miscCost = 0;
+                };
+
+                const addTripRow = () => {
+                    const newTrip = {
+                        date: new Date().toISOString().split('T')[0],
+                        purpose: '',
+                        origin: getSchoolDisplayName(),
+                        destinationPreset: '',
+                        destinationCustom: '',
+                        transType: 'car',
+                        singleKm: 10,
+                        transCost: 0,
+                        mapProofUrl: '',
+                        miscType: '400',
+                        miscCost: 400,
+                        lodgingCost: 0,
+                        receiptCount: 0
+                    };
+                    calculateTripMileage(newTrip);
+                    trips.value.push(newTrip);
+                };
+
+                const removeTripRow = (index) => {
+                    if (trips.value.length > 1) {
+                        trips.value.splice(index, 1);
+                    }
+                };
+
+                // 產生 Google Maps 導航與測距網址 (學校一律優先使用實際地址)
+                const getGoogleMapsUrl = (trip) => {
+                    const origin = encodeURIComponent(getMapLocation(trip.origin || getSchoolDisplayName()));
+                    const destName = getMapLocation(getDestinationName(trip));
+                    const destination = encodeURIComponent(destName);
+                    return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
+                };
+
+                // 開啟 Google Maps 新分頁
+                const openGoogleMaps = (trip) => {
+                    const url = getGoogleMapsUrl(trip);
+                    window.open(url, '_blank');
+                };
+
+                // 彈出預覽地圖對話視窗
+                const previewMapEmbed = (trip) => {
+                    activeTripModal.value = trip;
+                    showMapModal.value = true;
+                };
+
+                const getTripSubtotal = (trip) => {
+                    const trans = Number(trip.transCost) || 0;
+                    const misc = Number(trip.miscCost) || 0;
+                    const lodge = Number(trip.lodgingCost) || 0;
+                    return trans + misc + lodge;
+                };
+
+                const getDestinationName = (trip) => {
+                    if (trip.destinationPreset === 'custom') {
+                        return trip.destinationCustom || '研習地點';
+                    }
+                    return trip.destinationPreset || '研習地點';
+                };
+
+                const totalTransport = computed(() => {
+                    return trips.value.reduce((sum, t) => sum + (Number(t.transCost) || 0), 0);
+                });
+
+                const totalMisc = computed(() => {
+                    return trips.value.reduce((sum, t) => sum + (Number(t.miscCost) || 0), 0);
+                });
+
+                const totalLodging = computed(() => {
+                    return trips.value.reduce((sum, t) => sum + (Number(t.lodgingCost) || 0), 0);
+                });
+
+                const totalExpense = computed(() => {
+                    return totalTransport.value + totalMisc.value + totalLodging.value;
+                });
+
+                const totalReceipts = computed(() => {
+                    return trips.value.reduce((sum, t) => sum + (Number(t.receiptCount) || 0), 0);
+                });
+
+                // 中文大寫數字轉換
+                const totalExpenseInChinese = computed(() => {
+                    const n = totalExpense.value;
+                    if (n === 0) return '新臺幣零元整';
+                    
+                    const digit = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+                    const unit = [['元', '萬', '億'], ['', '拾', '佰', '仟']];
+                    
+                    let s = '';
+                    let num = Math.floor(n);
+
+                    for (let i = 0; i < unit[0].length && num > 0; i++) {
+                        let p = '';
+                        for (let j = 0; j < unit[1].length && num > 0; j++) {
+                            p = digit[num % 10] + unit[1][j] + p;
+                            num = Math.floor(num / 10);
+                        }
+                        s = p.replace(/(零.)*零$/, '').replace(/^$/, '零') + unit[0][i] + s;
+                    }
+
+                    return '新臺幣 ' + s.replace(/(零.)*零元/, '元')
+                        .replace(/(零.)+/g, '零')
+                        .replace(/^整$/, '零元整') + '整';
+                });
+
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '';
+                    const parts = dateStr.split('-');
+                    if (parts.length === 3) {
+                        const rocYear = parseInt(parts[0]) - 1911;
+                        return `${rocYear}/${parts[1]}/${parts[2]}`;
+                    }
+                    return dateStr;
+                };
+
+                const currentFormattedDate = computed(() => {
+                    const today = new Date();
+                    const y = today.getFullYear() - 1911;
+                    const m = String(today.getMonth() + 1).padStart(2, '0');
+                    const d = String(today.getDate()).padStart(2, '0');
+                    return `${y}年${m}月${d}日`;
+                });
+
+                const formatNumber = (num) => {
+                    if (num === undefined || num === null) return '0';
+                    return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+                };
+
+                const resetForm = () => {
+                    applicant.value.name = '';
+                    applicant.value.remarks = '';
+                    trips.value = [{
+                        date: new Date().toISOString().split('T')[0],
+                        purpose: '',
+                        origin: getSchoolDisplayName(),
+                        destinationPreset: '',
+                        destinationCustom: '',
+                        transType: 'car',
+                        singleKm: 15,
+                        transCost: 90,
+                        mapProofUrl: '',
+                        miscType: '400',
+                        miscCost: 400,
+                        lodgingCost: 0,
+                        receiptCount: 0
+                    }];
+                };
+
+                const triggerPrint = () => {
+                    window.print();
+                };
+
+                // 下載單檔離線版網頁
+                const downloadOfflinePage = () => {
+                    const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = '嘉義縣國小差旅費計算系統_離線版.html';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                };
+
+                return {
+                    schoolOptions,
+                    commonDestinations,
+                    applicant,
+                    rates,
+                    setCarRate,
+                    enableCustomCarRate,
+                    setScooterRate,
+                    enableCustomScooterRate,
+                    recalculateAllTrips,
+                    trips,
+                    showMapModal,
+                    activeTripModal,
+                    copied,
+                    copyExpenseText,
+                    onSchoolChange,
+                    getSchoolDisplayName,
+                    onDestinationChange,
+                    scheduleAutoDistance,
+                    getMapLocation,
+                    onOriginAddressInput,
+                    autoCalcDistance,
+                    calculateTripMileage,
+                    onMiscTypeChange,
+                    addTripRow,
+                    removeTripRow,
+                    getGoogleMapsUrl,
+                    openGoogleMaps,
+                    previewMapEmbed,
+                    getTripSubtotal,
+                    getDestinationName,
+                    totalTransport,
+                    totalMisc,
+                    totalLodging,
+                    totalExpense,
+                    totalReceipts,
+                    totalExpenseInChinese,
+                    formatDate,
+                    currentFormattedDate,
+                    formatNumber,
+                    resetForm,
+                    triggerPrint,
+                    downloadOfflinePage
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
